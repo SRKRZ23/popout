@@ -1,10 +1,17 @@
 # Popout
 
+### ▶︎ [srkrz23.github.io/popout](https://srkrz23.github.io/popout/)
+
 Drop in any flat image. It becomes a cloud of 3D gaussians and moves against your head,
 tracked by the webcam. Runs entirely in the browser — no server, no upload, no API key.
+Your image and your camera feed never leave the tab.
+
+No webcam? The mouse drives the eye instead, which is the fastest way to see the effect.
+
+Or run it locally:
 
 ```bash
-cd ~/Alish/popout
+git clone https://github.com/SRKRZ23/popout && cd popout
 python3 -m http.server 8791
 # open http://localhost:8791
 ```
