@@ -87,3 +87,19 @@ eye instead, which is also the fastest way to check the effect is working.
   WebGPU session poisons onnxruntime's backend registration so the wasm retry fails too.
 - The test scene is generated on a canvas, so it works with no network once the depth
   model is cached.
+
+## Verifying it
+
+```bash
+npm i -D playwright && npx playwright install chromium
+python3 -m http.server 8791 &
+node test/verify.mjs                                      # local
+node test/verify.mjs https://srkrz23.github.io/popout/    # deployed
+```
+
+The load-bearing assertion is that two different eye positions produce different pixels —
+everything else can pass while the projection is silently dead. It writes `left.png` and
+`right.png`; look at them rather than trusting the diff.
+
+This harness caught both real bugs in the build: the WebGPU adapter check above, and a
+visible splat grid caused by too tight a gaussian falloff.
