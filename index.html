@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Popout — head-tracked gaussian splats from any image</title>
+<style>
+  :root{
+    --bg:#0a0a0c; --panel:#141418; --line:#26262e; --fg:#e8e8ef;
+    --dim:#8a8a99; --accent:#E85D04; --ok:#3ddc84; --err:#ff5c5c;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:var(--bg); color:var(--fg);
+    font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    display:flex; overflow:hidden;
+  }
+
+  /* ---- stage ---- */
+  #stage{flex:1; position:relative; display:grid; place-items:center; min-width:0}
+  #gl{display:block; background:#000; border-radius:10px; box-shadow:0 0 0 1px var(--line),0 24px 60px -20px #000}
+  #drop{
+    position:absolute; inset:24px; border:2px dashed transparent; border-radius:14px;
+    pointer-events:none; transition:.15s; display:grid; place-items:center;
+  }
+  #drop.hot{border-color:var(--accent); background:rgba(232,93,4,.07)}
+  #hint{
+    position:absolute; bottom:22px; left:50%; transform:translateX(-50%);
+    color:var(--dim); font-size:12.5px; letter-spacing:.2px; text-align:center;
+    background:rgba(10,10,12,.72); padding:7px 14px; border-radius:999px;
+    border:1px solid var(--line); backdrop-filter:blur(8px); white-space:nowrap;
+  }
+
+  /* ---- panel ---- */
+  #panel{
+    width:310px; flex:none; background:var(--panel); border-left:1px solid var(--line);
+    padding:20px 18px; overflow-y:auto; display:flex; flex-direction:column; gap:18px;
+  }
+  h1{font-size:15px; font-weight:650; letter-spacing:-.2px}
+  h1 span{color:var(--accent)}
+  .sub{color:var(--dim); font-size:11.5px; margin-top:3px; line-height:1.45}
+
+  .grp{display:flex; flex-direction:column; gap:9px}
+  .grp>label.t{font-size:10.5px; text-transform:uppercase; letter-spacing:.9px; color:var(--dim)}
+
+  button{
+    font:inherit; font-weight:550; color:var(--fg); background:#1e1e25;
+    border:1px solid var(--line); border-radius:8px; padding:9px 12px; cursor:pointer;
+    transition:.12s; text-align:left; display:flex; align-items:center; gap:8px;
+  }
+  button:hover:not(:disabled){background:#26262f; border-color:#3a3a45}
+  button:disabled{opacity:.4; cursor:not-allowed}
+  button.primary{background:var(--accent); border-color:var(--accent); color:#fff}
+  button.primary:hover:not(:disabled){filter:brightness(1.1)}
+  button .k{margin-left:auto; color:var(--dim); font-size:11px; font-weight:400}
+  button.primary .k{color:rgba(255,255,255,.7)}
+
+  .row{display:flex; flex-direction:column; gap:5px}
+  .row .lab{display:flex; justify-content:space-between; font-size:12px}
+  .row .lab b{font-weight:500}
+  .row .lab i{font-style:normal; color:var(--accent); font-variant-numeric:tabular-nums}
+  input[type=range]{
+    -webkit-appearance:none; appearance:none; width:100%; height:3px;
+    background:#2c2c36; border-radius:2px; outline:none;
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none; width:13px; height:13px; border-radius:50%;
+    background:var(--accent); cursor:pointer; border:2px solid var(--panel);
+  }
+  .chk{display:flex; align-items:center; gap:8px; font-size:12.5px; cursor:pointer; user-select:none}
+  .chk input{accent-color:var(--accent); width:14px; height:14px; cursor:pointer}
+
+  #status{
+    font-size:11.5px; color:var(--dim); border-top:1px solid var(--line);
+    padding-top:14px; margin-top:auto; display:flex; flex-direction:column; gap:7px;
+  }
+  .st{display:flex; align-items:center; gap:7px}
+  .dot{width:6px; height:6px; border-radius:50%; background:#44444f; flex:none}
+  .dot.on{background:var(--ok)} .dot.busy{background:var(--accent)} .dot.err{background:var(--err)}
+  .st b{font-weight:400; color:var(--fg)}
+  .st .v{margin-left:auto; font-variant-numeric:tabular-nums; color:var(--dim)}
+
+  #cam{
+    position:absolute; right:14px; top:14px; width:132px; border-radius:8px;
+    border:1px solid var(--line); transform:scaleX(-1); display:none; background:#000;
+  }
+  #cam.show{display:block}
+  input[type=file]{display:none}
+</style>
+</head>
+<body>
+
+<div id="stage">
+  <canvas id="gl"></canvas>
+  <video id="cam" autoplay playsinline muted></video>
+  <div id="drop"></div>
+  <div id="hint">Drop an image anywhere &middot; or paste with &#8984;V</div>
+</div>
+
+<aside id="panel">
+  <div>
+    <h1>Pop<span>out</span></h1>
+    <div class="sub">Any flat image &rarr; gaussian splats, driven by where your head is.</div>
+  </div>
+
+  <div class="grp">
+    <label class="t">Image</label>
+    <button id="bUpload" class="primary">Upload an image<span class="k">&#8984;O</span></button>
+    <button id="bSample">Load test scene<span class="k">offline</span></button>
+    <input type="file" id="file" accept="image/*">
+  </div>
+
+  <div class="grp">
+    <label class="t">Head tracking</label>
+    <button id="bCam">Enable webcam</button>
+    <label class="chk"><input type="checkbox" id="mirror" checked> Invert left/right</label>
+    <label class="chk"><input type="checkbox" id="preview" checked> Show camera preview</label>
+  </div>
+
+  <div class="grp">
+    <label class="t">Look</label>
+    <div class="row">
+      <div class="lab"><b>Depth</b><i id="vDepth">1.00</i></div>
+      <input type="range" id="sDepth" min="0" max="3" step="0.02" value="1">
+    </div>
+    <div class="row">
+      <div class="lab"><b>Splat size</b><i id="vSize">1.90</i></div>
+      <input type="range" id="sSize" min="0.5" max="4" step="0.05" value="1.9">
+    </div>
+    <div class="row">
+      <div class="lab"><b>Edge cleanup</b><i id="vEdge">0.55</i></div>
+      <input type="range" id="sEdge" min="0" max="1" step="0.01" value="0.55">
+    </div>
+    <div class="row">
+      <div class="lab"><b>Motion</b><i id="vGain">1.00</i></div>
+      <input type="range" id="sGain" min="0" max="3" step="0.02" value="1">
+    </div>
+    <div class="row">
+      <div class="lab"><b>Smoothing</b><i id="vSmooth">0.60</i></div>
+      <input type="range" id="sSmooth" min="0" max="1" step="0.01" value="0.6">
+    </div>
+  </div>
+
+  <div id="status">
+    <div class="st"><span class="dot" id="dDepth"></span><b>Depth model</b><span class="v" id="tDepth">idle</span></div>
+    <div class="st"><span class="dot" id="dFace"></span><b>Face tracker</b><span class="v" id="tFace">off</span></div>
+    <div class="st"><span class="dot" id="dSplat"></span><b>Splats</b><span class="v" id="tSplat">&mdash;</span></div>
+    <div class="st"><span class="dot" id="dFps"></span><b>Render</b><span class="v" id="tFps">&mdash;</span></div>
+  </div>
+</aside>
+
+<script type="module" src="./app.js"></script>
+</body>
+</html>
